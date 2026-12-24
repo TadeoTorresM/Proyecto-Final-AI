@@ -30,7 +30,7 @@ A día de hoy el proceso de atender ventas toma aproximadamente **30 minutos por
 
 # Justificación ✅  
 Solo haciendo cálculos aproximados, el beneficio de implementar IA por cada 100 clientes es del **33,33%**. Solo tomando en cuenta las ventas que tomaría el bot y no las adicionales, con mayores montos, que gestionarían los vendedores al mismo tiempo.  
-
+En el plano operativo, apoyar el flujo en la nube para los servicios de automatización y correo evita depender de hardware local continuo para la disponibilidad del sistema, facilita el mantenimiento y permite escalar picos de demanda sin frenar el mostrador. En conclusión, incorporar la IA sobre infraestructura en la nube aporta un beneficio concreto para la gestión de pedidos y la atención al cliente.
 Además, el tiempo real requerido para atender 100 clientes son **50 horas** lo cual escapa de las 8 horas en 5 días de jornadas laborales.  
 
 En resumen, implementar IA para gestionar todos estos clientes implicaría un gran beneficio para la gestión de clientes.  
