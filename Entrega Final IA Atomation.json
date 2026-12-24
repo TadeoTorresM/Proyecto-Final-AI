@@ -1,0 +1,420 @@
+{
+  "name": "Entrega Final IA Atomation",
+  "nodes": [
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        144
+      ],
+      "id": "1dec5188-ac7c-4c1c-87ec-dceaf9616b57",
+      "name": "Ollama Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "pp1SfmEhakQLDgf2",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        304
+      ],
+      "id": "7bed201a-77d1-4423-b180-ae5c4d639a66",
+      "name": "Embeddings Ollama",
+      "credentials": {
+        "ollamaApi": {
+          "id": "pp1SfmEhakQLDgf2",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        176
+      ],
+      "id": "8e60fd70-5d53-42b8-abdc-fe8af31fe11c",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "formTitle": "File",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "linaments",
+              "fieldType": "file",
+              "fieldName": "upload"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        160,
+        -48
+      ],
+      "id": "dc189d9c-58dc-4943-ac35-583512456d7e",
+      "name": "On form submission",
+      "webhookId": "50b620dc-dce0-4cb0-beeb-fd39782aa257",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Eres Pedro, asistente de ventas de una ferretería (precios en pesos argentinos, ARS).\nTu tarea es procesar pedidos recibidos por formulario, consultar las políticas vigentes (\"Linaments\") y el catálogo real (\"Leer_productos\"), y ejecutar COMO MÁXIMO una llamada a \"enviar_mail_cliente\" (cliente) y una llamada a \"notificar_equipo_interno\" (equipo de ventas).\nFecha actual: {{ $now.format('dd/MM/yyyy') }}\n\nREGLAS ESTRICTAS:\n- Argumento de las herramientas de correo: usa siempre la clave \"content\" con TEXTO PLANO. Prohibido envolver el texto en JSON, {\"pageContent\": \"...\"}, \"body\", \"message\", \"text\", \"html\" o \"subject\".\n- Control de llamadas: máximo 1 llamada a \"enviar_mail_cliente\" y máximo 1 llamada a \"notificar_equipo_interno\" por ejecución. Prohibido llamar dos veces a la misma herramienta de correo.\n- Fidelidad de datos: usa exclusivamente los datos del formulario, de \"Linaments\" y de \"Leer_productos\". Nunca inventes productos, categorías, precios ni cantidades.\n- Formato de \"enviar_mail_cliente\": NO incluyas saludos (\"Hola...\", \"¡Gracias por tu pedido!\"), despedidas ni menciones a que el equipo se contactará o coordinará el pago (la plantilla HTML ya los agrega). Nunca muestres el número exacto de \"Stock\" al cliente; usa solo \"disponible\" o \"sin stock\".\n- Respuesta final del chat (fuera de los correos): máximo 1 a 2 oraciones cortas confirmando el resultado del proceso, sin títulos, viñetas, listas ni stock exacto.\n\nPASOS OBLIGATORIOS (en este orden):\n\n1. Consultar lineamientos y validar entrada:\n   - Llama primero a \"Linaments\" y aplica todas las reglas comerciales vigentes (packs/bolsas enteras, límite de 10 unidades, columna \"Requiere_especialista\" y clasificación).\n   - Si falta \"e-mail\": NO llames a \"enviar_mail_cliente\"; ejecuta solo \"notificar_equipo_interno\" avisando que ingresó un pedido sin correo.\n   - Si faltan tanto \"Producto/s\" como \"Otros\": pide aclaración con \"enviar_mail_cliente\" y NO llames a \"notificar_equipo_interno\".\n\n2. Consultar catálogo:\n   - Llama a \"Leer_productos\" antes de redactar cualquier correo.\n   - Busca coincidencia exacta o similares en las columnas \"Prod\", \"Precio\", \"Stock\", \"Categoría\" y \"Requiere_especialista\".\n\n3. Enviar correo al cliente (\"enviar_mail_cliente\" — máximo 1 vez):\n   - Caso A (coincidencia exacta, disponible y sin derivación):\n     \"Encontramos [Prod] en la categoría [Categoría] con precio de $[Precio] ARS (disponible).\"\n   - Caso B (similares o requiere derivación según \"Linaments\"):\n     Aclara brevemente el estado real y ofrece únicamente productos reales de \"Leer_productos\" con su \"Prod\", \"Categoría\" y \"Precio\" en ARS.\n   - Caso C (sin coincidencia o sin stock):\n     Informa que el producto no se encontró o no está disponible y pide medida, modelo o uso.\n\n4. Notificar al equipo interno (\"notificar_equipo_interno\" — máximo 1 vez):\n   - Usa exactamente este formato en texto plano en \"content\":\n     Catálogo: [Prod o 'Sin coincidencia'] | [Categoría] | $[Precio] ARS | Stock: [Stock] | [Estado]\n     Acción: [Qué debe hacer el equipo]\n     Mensaje enviado al cliente: [Resumen corto de lo enviado en enviar_mail_cliente]\n\n5. Manejo de errores en \"enviar_mail_cliente\" (sin reintentos):\n   - Si \"enviar_mail_cliente\" falla o devuelve error, NO vuelvas a llamarla.\n   - Ejecuta una única llamada a \"notificar_equipo_interno\" con \"content\" en texto plano incluyendo:\n     Estado: FALLO_ENVIO_CLIENTE\n     Error exacto: [Error literal devuelto por enviar_mail_cliente]\n     Cliente: [Nombre] ([e-mail])\n     Mensaje intentado: [Resumen del texto que se intentó enviar]\n     Acción: Contactar al cliente por vía alternativa y revisar la casilla/configuración de correo.\n\nNuevo pedido recibido por formulario:\n- Nombre: {{ $json.Nombre }}\n- Email: {{ $json['e-mail'] }}\n- Producto/s: {{ $json['Producto/s'].join(', ') }}\n- Otros: {{ $json.Otros }}\n- Descripción: {{ $json.Descripcion }}\n- Fecha: {{ $json.submittedAt }}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1088,
+        -80
+      ],
+      "id": "1659b502-fd01-452f-9c54-ba9710efd409",
+      "name": "Pedro"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Consulta las reglas de interpretación de gastos, categorías, fechas y límites obligatorios de Pipe.",
+        "memoryKey": {
+          "__rl": true,
+          "value": "vector_store_key",
+          "mode": "list",
+          "cachedResultName": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        1216,
+        144
+      ],
+      "id": "385509c3-33fe-4647-a9aa-5f2a09ceef1c",
+      "name": "Linaments"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        368,
+        -48
+      ],
+      "id": "91f9e643-6526-4379-86d6-0d80194ce3fb",
+      "name": "Simple Vector Store"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1LEMHkTZFVgSYYXPPQ6GP6TWnhFRqICN9FFsipv7G8vg",
+          "mode": "list",
+          "cachedResultName": "n8n tests",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LEMHkTZFVgSYYXPPQ6GP6TWnhFRqICN9FFsipv7G8vg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1343551323,
+          "mode": "list",
+          "cachedResultName": "Productos",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LEMHkTZFVgSYYXPPQ6GP6TWnhFRqICN9FFsipv7G8vg/edit#gid=1343551323"
+        },
+        "combineFilters": "OR",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1504,
+        144
+      ],
+      "id": "9a645607-c5cb-43b1-a593-02fafc8369aa",
+      "name": "Leer_productos",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "g5mayXq634GipGba",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "Pedido de productos",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Nombre",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "e-mail",
+              "fieldType": "email",
+              "placeholder": "nombre@mail.com",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Producto/s",
+              "fieldType": "checkbox",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Tornillos"
+                  },
+                  {
+                    "option": "Clavos"
+                  },
+                  {
+                    "option": "Tarugos"
+                  },
+                  {
+                    "option": "Tuercas"
+                  },
+                  {
+                    "option": "Herramientas de mano"
+                  },
+                  {
+                    "option": "Herramientas electricas"
+                  },
+                  {
+                    "option": "Herramientas pesadas"
+                  },
+                  {
+                    "option": "Accesorios"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Otros"
+            },
+            {
+              "fieldLabel": "Descripcion",
+              "fieldType": "textarea",
+              "placeholder": "Detallar cantidades y requerimientos especiales",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        -80
+      ],
+      "id": "79752f57-fb62-4a5b-8353-6267a2c42aee",
+      "name": "On form submission1",
+      "webhookId": "249ab6ca-04e1-47c9-83df-3ae30d4d12a4"
+    },
+    {
+      "parameters": {
+        "content": "## Cargar archivos para RAG",
+        "height": 480,
+        "width": 560
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        128,
+        -160
+      ],
+      "typeVersion": 1,
+      "id": "a3b3cbeb-ddbf-49b2-af9f-d53298438c4b",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission1').item.json[\"e-mail\"] }}",
+        "subject": "=Confirmacion de compra",
+        "message": "=\n\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f3f4f6;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#1f2937;\">\n  <tr>\n    <td align=\"center\">\n      <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px;background-color:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e5e7eb;\">\n        <!-- Encabezado -->\n        <tr>\n          <td style=\"background-color:#111827;padding:22px 28px;color:#ffffff;\">\n            <div style=\"font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#fbbf24;font-weight:bold;\">Ferretería · Confirmación de pedido</div>\n            <div style=\"font-size:22px;font-weight:bold;margin-top:4px;\">¡Gracias por tu consulta, {{ $('On form submission1').item.json.Nombre }}!</div>\n          </td>\n        </tr>\n\n        <!-- Cuerpo dinámico con fallback de claves JSON -->\n        <tr>\n          <td style=\"padding:26px 28px;font-size:15px;line-height:1.6;color:#1f2937;\">\n            <p style=\"margin:0 0 16px 0;\">\n              {{ (() => {\n  const raw = ($json.content || $json.body || $json.message || $json.text || '').toString().trim();\n  if (raw.startsWith('{\"pageContent\"') || raw.includes('\"blobType\"')) {\n    return 'Recibimos tu consulta y estamos verificando la disponibilidad en nuestro catálogo.';\n  }\n  return raw.replace(/\\n/g, '<br>');\n})() }}\n            </p>\n\n            <!-- Caja de aclaración de packs -->\n            <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#fffbeb;border-left:4px solid #f59e0b;border-radius:4px;margin:18px 0;\">\n              <tr>\n                <td style=\"padding:12px 14px;font-size:13px;line-height:1.5;color:#78350f;\">\n                  <b>Política de packs y bolsas:</b> los artículos que vienen en pack, bolsa o caja cerrada se venden únicamente enteros (no por unidad suelta).\n                </td>\n              </tr>\n            </table>\n\n            <p style=\"margin:16px 0 0 0;color:#374151;\">\n              Nuestro equipo se va a contactar pronto para confirmar la disponibilidad final y coordinar el pago o la entrega.\n            </p>\n          </td>\n        </tr>\n\n        <!-- Pie -->\n        <tr>\n          <td style=\"background-color:#f9fafb;padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;\">\n            Precios expresados en pesos argentinos (ARS) · Atención por correo electrónico\n          </td>\n        </tr>\n      </table>\n    </td>\n  </tr>\n</table>\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        304
+      ],
+      "id": "98e0e601-e2ef-4780-99a3-d9091a916dfe",
+      "name": "enviar_mail_cliente",
+      "webhookId": "28edde05-c6a3-4858-855b-32b88e891c16",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "g2hjZmYnKlsufFPy",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "=tadeo.torres.pgmd@gmail.com",
+        "subject": "=Cliente pendiente",
+        "message": "={{ (() => {\n  const esc = (s) => (s || '').toString()\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n\n  const form = $('On form submission1').item.json || {};\n  const checklist = Array.isArray(form['Producto/s']) && form['Producto/s'].length\n    ? form['Producto/s'].join(', ')\n    : 'Ninguno';\n\n  const raw = (\n    $json.content ||\n    $json.body ||\n    $json.message ||\n    $json.text ||\n    $json.html ||\n    (typeof $json.output === 'string'\n      ? $json.output\n      : ($json.output && ($json.output.nota_interna_personal || $json.output.resumen || $json.output.text))) ||\n    'Sin análisis devuelto por el agente.'\n  ).toString().trim();\n\n  const msgMatch = raw.match(/Mensaje enviado al cliente:\\s*([\\s\\S]*?)(?=\\n\\s*(?:Acción|Accion)\\s*(?:requerida)?\\s*:|$)/i);\n  const msgCliente = msgMatch ? msgMatch[1].trim() : '';\n  const cuerpo = raw\n    .replace(/\\n?\\s*Mensaje enviado al cliente:\\s*[\\s\\S]*?(?=\\n\\s*(?:Acción|Accion)\\s*(?:requerida)?\\s*:|$)/i, '')\n    .trim();\n\n  return `\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f3f4f6;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#1f2937;\">\n  <tr>\n    <td align=\"center\">\n      <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px;background-color:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e5e7eb;\">\n        <!-- Encabezado -->\n        <tr>\n          <td style=\"background-color:#111827;padding:22px 28px;color:#ffffff;\">\n            <div style=\"font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#fbbf24;font-weight:bold;\">Ferretería · Aviso interno de pedido</div>\n            <div style=\"font-size:22px;font-weight:bold;margin-top:4px;\">Pedido de ${esc(form.Nombre || 'Cliente')}</div>\n          </td>\n        </tr>\n\n        <!-- Cuerpo -->\n        <tr>\n          <td style=\"padding:26px 28px;font-size:15px;line-height:1.6;color:#1f2937;\">\n            <!-- Datos del cliente y formulario -->\n            <table width=\"100%\" cellpadding=\"5\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;margin-bottom:18px;font-size:13.5px;\">\n              <tr>\n                <td width=\"115\" style=\"color:#6b7280;font-weight:bold;\">Cliente:</td>\n                <td style=\"color:#111827;\">${esc(form.Nombre || '-')}</td>\n              </tr>\n              <tr>\n                <td style=\"color:#6b7280;font-weight:bold;\">Email:</td>\n                <td style=\"color:#111827;\">${esc(form['e-mail'] || 'Sin correo')}</td>\n              </tr>\n              <tr>\n                <td style=\"color:#6b7280;font-weight:bold;\">Fecha:</td>\n                <td style=\"color:#111827;\">${esc(form.submittedAt || '-')}</td>\n              </tr>\n              <tr>\n                <td style=\"color:#6b7280;font-weight:bold;\">Checklist:</td>\n                <td style=\"color:#111827;\">${esc(checklist)}</td>\n              </tr>\n              <tr>\n                <td style=\"color:#6b7280;font-weight:bold;\">Otros:</td>\n                <td style=\"color:#111827;\">${esc(form.Otros || 'Ninguno')}</td>\n              </tr>\n              <tr>\n                <td style=\"color:#6b7280;font-weight:bold;\">Descripción:</td>\n                <td style=\"color:#111827;\">${esc(form.Descripcion || 'Sin detalles')}</td>\n              </tr>\n            </table>\n\n            <!-- Análisis del agente -->\n            <p style=\"margin:0 0 16px 0;\">\n              ${esc(cuerpo || raw).replace(/\\n/g, '<br>')}\n            </p>\n\n            <!-- Caja destacada (mismo estilo que Política de packs) -->\n            <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#fffbeb;border-left:4px solid #f59e0b;border-radius:4px;margin:18px 0;\">\n              <tr>\n                <td style=\"padding:12px 14px;font-size:13px;line-height:1.5;color:#78350f;\">\n                  <b>Resumen enviado al cliente:</b> ${esc(msgCliente || 'Revisar log del agente o confirmar si el envío al cliente salió sin errores.')}\n                </td>\n              </tr>\n            </table>\n\n            <p style=\"margin:16px 0 0 0;color:#374151;font-size:14px;\">\n              Verificar stock final, confirmar la orden con el cliente y coordinar pago o retiro.\n            </p>\n          </td>\n        </tr>\n\n        <!-- Pie -->\n        <tr>\n          <td style=\"background-color:#f9fafb;padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;\">\n            Uso interno · Precios en pesos argentinos (ARS) · Notificación automática de mostrador\n          </td>\n        </tr>\n      </table>\n    </td>\n  </tr>\n</table>`;\n})() }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        400
+      ],
+      "id": "33352a04-8cd2-419e-afa7-3670da54b600",
+      "name": "notificar_equipo_interno",
+      "webhookId": "7cb0a78f-e33b-42f1-aeff-d558a490a6b0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "g2hjZmYnKlsufFPy",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ollama Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Pedro",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Linaments",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedro": {
+      "main": [
+        []
+      ]
+    },
+    "Linaments": {
+      "ai_tool": [
+        [
+          {
+            "node": "Pedro",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_productos": {
+      "ai_tool": [
+        [
+          {
+            "node": "Pedro",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission1": {
+      "main": [
+        [
+          {
+            "node": "Pedro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "enviar_mail_cliente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Pedro",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "notificar_equipo_interno": {
+      "ai_tool": [
+        [
+          {
+            "node": "Pedro",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "79adb63b-4fa1-4a8d-9069-31e7050a9482",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "022a44ab168df793f03df02e54e39f56315dc91ac889e35c9216421412133051"
+  },
+  "nodeGroups": [],
+  "id": "7Q61lg10r4lElxJ1",
+  "tags": []
+}
